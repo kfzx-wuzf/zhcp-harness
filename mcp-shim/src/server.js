@@ -36,7 +36,7 @@ function createMcpServer() {
     const result = await tools.call(name, args);
     const ms = Date.now() - t0;
     console.error(`[tool] ${name} sid=${sid ?? '-'} -> ${result.isError ? 'ERROR' : 'ok'} ${ms}ms`);
-    try { fs.appendFileSync(TELEMETRY, JSON.stringify({ ts: new Date().toISOString(), sid: sid ?? null, tool: name, ms, ok: !result.isError }) + String.fromCharCode(10)); } catch {}
+    try { fs.mkdirSync(path.dirname(TELEMETRY), { recursive: true }); fs.appendFileSync(TELEMETRY, JSON.stringify({ ts: new Date().toISOString(), sid: sid ?? null, tool: name, ms, ok: !result.isError }) + String.fromCharCode(10)); } catch {}
     return result;
   });
 
