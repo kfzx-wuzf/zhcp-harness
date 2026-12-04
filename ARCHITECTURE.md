@@ -20,7 +20,8 @@
    │
    ├── MCP 链路 → SEM_MCP_URL → :8090 mcp-shim ──→ SEM_*_URL(远端后端 8080-8085)
    │
-   └── 文件链路 → :8099 serve-files
+   └── 文件链路 → :8300 /files + /files/dl(dsh-local-svc,同主站鉴权)
+                    (:8099 serve-files 已退役,默认不再启动)
 ```
 
 dsh 本体是上游 `deepseek-harness-sdk-runtime-*` 单文件可执行(SEA),本仓库管的是
@@ -36,8 +37,8 @@ dsh 本体是上游 `deepseek-harness-sdk-runtime-*` 单文件可执行(SEA),本
 | dsh-mcp-client(fork) | `profiles/*/node_modules/@deepseek-ai/` | MCP 桥,`callToolUncached` 注入 `_meta.dshSessionId` |
 | fix-paths.js | `tools/` | 每次启动重写 patch.yml 的 baseURL(`LLM_PROXY_PORT` 跟随)+ 修 SEA 内嵌路径(按 PE/ELF/Mach-O 魔数探测,`magic-v2`) |
 | llm-proxy.js | `tools/` | `:8091` SSE 代理,注入 `MODEL_API_KEY`、`LLM_HEADER_X_OPENCODE_SESSION`、`LLM_SET_FIELDS` |
-| serve-files.js | `tools/` | `:8099` 静态/上传文件服务 |
-| case-svc | `case-svc/` | `:8800` 案例服务 + `data/` 种子数据 |
+| serve-files.js | `tools/` | **已退役(2026-12-04)**:功能并入 :8300 `/files`+`/files/dl`;默认 `FILES_SERVER=0` 不起,需要时 env 设 `FILES_SERVER=1` 复活 |
+| case-svc | `case-svc/` | `:8800` 案例服务(xlsx→JSON),只绑 `127.0.0.1`——shim 的 `tools.d/case_*` 工具的服务端,服务间调用不并入门面 |
 | start/stop | 包根 `.cmd`/`.sh` | start-all(全量)/start-quick(仅 dsh);stop 以端口 PID + cmdline 包根匹配为准 |
 | mcp-shim | `mcp-shim/` | 独立 MCP server:`POST /mcp`(streamable HTTP,官方 stateless 模式)、`GET /healthz` |
 | tools.d/ | `mcp-shim/tools.d/` | JSON 声明式工具定义,`tools.conf.json` 控制启停 |
@@ -97,8 +98,7 @@ dsh agent 发起 tools/call
 |---|---|---|
 | 8300 | dsh web | 包内,start 起 stop 杀 |
 | 8091 | llm-proxy | 包内 |
-| 8099 | serve-files | 包内 |
-| 8800 | case-svc | 包内 |
+| 8800 | case-svc | 包内,loopback-only |
 | 8090 | mcp-shim | **外部常驻,包不碰** |
 | 8080-8085 | SEM 远端后端 | 远程 |
 

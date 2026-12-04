@@ -51,6 +51,24 @@ set "DEEPSEEK_BASE_URL=http://127.0.0.1:%LLM_PROXY_PORT%/v1"
 if defined WRITE set "SHIM_ENABLE_WRITE=1"
 set "TESTAGENT_HEAL_ENABLED=true"
 
+REM ---- 0. port precheck: fail fast with clear guidance instead of silent background crash ----
+if not defined FILES_PORT set "FILES_PORT=8099"
+if not defined FILES_SERVER set "FILES_SERVER=0"
+call :portcheck %LLM_PROXY_PORT% llm-proxy || exit /b 3
+call :portcheck 8800 case-svc || exit /b 3
+call :portcheck 8300 dsh-web || exit /b 3
+if "%FILES_SERVER%"=="1" (call :portcheck %FILES_PORT% serve-files || exit /b 3)
+goto portsok
+:portcheck
+netstat -ano | findstr /c:":%~1 " | findstr /i LISTENING >nul
+if not errorlevel 1 (
+  echo [x] port %~1 already in use - %~2 cannot start
+  echo     set a free port in env\env.properties or stop the occupying app, then retry
+  exit /b 3
+)
+exit /b 0
+:portsok
+
 if not exist "%ROOT%\logs" mkdir "%ROOT%\logs"
 
 REM ---- 1. case-svc(案例 Excel 服务 :8800,纯 node 本地起) ----
@@ -59,14 +77,20 @@ if exist "%ROOT%\case-svc\server.js" (
   echo [start] case-svc on :8800
 )
 
-REM ---- 2. LLM SSE proxy + MCP shim ----
-start "llm-proxy-8091" /min cmd /c "node "%ROOT%\tools\llm-proxy.js" 1>"%ROOT%\logs\llm-proxy.log" 2>&1"
+REM ---- 2. LLM SSE proxy + MCP shim + serve-files ----
+start "llm-proxy-%LLM_PROXY_PORT%" /min cmd /c "node "%ROOT%\tools\llm-proxy.js" 1>"%ROOT%\logs\llm-proxy.log" 2>&1"
 echo [start] llm-proxy on :%LLM_PROXY_PORT% -^> %LLM_UPSTREAM_URL%
 if exist "%ROOT%\mcp-shim\src\server.js" (
   start "sem-shim-8090" /min cmd /c "node "%ROOT%\mcp-shim\src\server.js" 1>"%ROOT%\logs\shim.log" 2>&1"
   echo [start] mcp-shim on :8090
 ) else (
   echo [skip] mcp-shim not bundled ^(shim-online^) - served by SEM_MCP_URL=%SEM_MCP_URL%
+)
+if not defined FILES_SERVER set "FILES_SERVER=0"
+if not defined FILES_PORT set "FILES_PORT=8099"
+if "%FILES_SERVER%"=="1" (
+  start "serve-files-%FILES_PORT%" /min cmd /c "node "%ROOT%\tools\serve-files.js" 1>"%ROOT%\logs\serve-files.log" 2>&1"
+  echo [start] serve-files on :%FILES_PORT% root=%ROOT%\workspace
 )
 echo [note] 后端为远程模式,确认 SEM_META_URL/SEM_DBPROG_URL/SEM_RUNTIME_URL/SEM_AGENT_URL 指向可达后端
 

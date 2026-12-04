@@ -41,7 +41,7 @@ echo       ok
 rem ---------- env exports inherited by services ----------
 if not defined LLM_PROXY_PORT set "LLM_PROXY_PORT=8091"
 if not defined FILES_PORT set "FILES_PORT=8099"
-if not defined FILES_SERVER set "FILES_SERVER=1"
+if not defined FILES_SERVER set "FILES_SERVER=0"
 set "PATH=%ROOT%\runtime\node;%PATH%"
 set "DSH_HOME=%ROOT%\dsh-home"
 set "DEEPSEEK_API_KEY=%MODEL_API_KEY%"
