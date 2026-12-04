@@ -1,0 +1,16 @@
+{
+  "name": "semantic-mcp-shim",
+  "version": "0.1.0",
+  "description": "MCP streamable-http shim over the semantic-data-runtime REST endpoints (8080/8081/8083)",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "start": "node src/server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "1.32.1"
+  }
+}

@@ -1,0 +1,31 @@
+{
+  "name": "fixture_register",
+  "write": true,
+  "workCtx": true,
+  "description": "登记权威案例到 biz_fixture（写工具）：报文/数据 + 案例名一键入库，vars 自动推导。payload 型给 payload{报文对象} + apiName（或仅 apiName 抽登记样例）；dataset 型给 content[{table,rows}] 或 tables[{table,where:{列:值}}]（配 workEnv 抓库）。patch{flat_path:值} 可叠加在任何底版上（含已有同名案例 content）——模型输出补丁即可，不用生成整份报文。varsMode: auto=启发式(默认) / model=启发式+模型二次裁决 / none=纯字面模板。(kind,name,env) 撞键自动覆盖更新；返回 fixture+derived 推导报告。后端 8085 POST /api/v1/fixture/register。",
+  "service": "agent",
+  "method": "POST",
+  "path": "/api/v1/fixture/register",
+  "timeoutMs": "long",
+  "inputSchema": {
+    "type": "object",
+    "description": "参数",
+    "properties": {
+      "kind":      {"type": "string", "description": "dataset=多表造数 / payload=接口报文", "enum": ["dataset", "payload"]},
+      "name":      {"type": "string", "description": "案例名（必填，撞键覆盖）"},
+      "env":       {"type": "string", "description": "案例适用环境（可选，缺省全环境）"},
+      "comment":   {"type": "string", "description": "案例说明（可选）"},
+      "varsMode":  {"type": "string", "description": "auto(默认)/model/none", "enum": ["auto", "model", "none"]},
+      "patch":     {"type": "object", "description": "补丁 {flat_path:值}——打在底版上再登记:payload 型用报文路径(orderId/items[].qty),dataset 型用 表.列 或 表[i].列;底版缺省时自动取已有同名案例 content"},
+      "payload":   {"type": "object", "description": "payload 型: 请求报文对象（缺省按 apiName 抽登记样例）"},
+      "apiName":   {"type": "string", "description": "payload 型: 接口名（反查 seas_meta_api 补 target/expected）"},
+      "apiGroup":  {"type": "string", "description": "接口组（可选）"},
+      "apiVersion":{"type": "string", "description": "接口版本（可选）"},
+      "content":   {"type": "array", "items": {"type": "object", "description": "dataset 型: {table,rows:[{列:值}]}"}, "description": "dataset 内容物（与 tables 二选一）"},
+      "tables":    {"type": "array", "items": {"type": "object", "description": "{table,where:{列:值}}", "properties": {"table": {"type": "string"}, "where": {"type": "object", "description": "查询条件 {列:值}"}}, "required": ["table"]}, "description": "dataset 型: 从业务库抓真实行（与 content 二选一，配 workEnv 路由）"},
+      "schema":    {"type": "string", "description": "库名覆盖（dataset 抓库可选）"},
+      "datasourceKey": {"type": "string", "description": "数据源键（可选，apiName 精确化）"}
+    },
+    "required": ["kind", "name"]
+  }
+}

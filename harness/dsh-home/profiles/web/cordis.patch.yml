@@ -1,0 +1,114 @@
+# Your patch layer for this dsh profile, applied after every bundle layer:
+# a top-level YAML array of loader patch entries (id-targeted config
+# overrides, disables, and insert lists; `!!js` expressions allowed).
+
+# 注意:dsh-client-modules 的 `modules` 条目已在 dsh-web-app 组件树里,
+# rc 镜像只是没装包,pnpm add 到 profile 即可,不需要 insert 行
+
+# 注意:dsh-client-modules 的 `modules` 条目已在组件树里;
+# 0.0.1-rc.1 与镜像协议不兼容(新服务名+无 queue facade),改用 0.1.7-rc.2
+# (旧服务名 webServer/clientModules + webserver/index-inject 事件,与镜像同代)
+
+# agent-presets: 出厂 preset 根 C:\snapshot\...\dsh-agent-presets\presets\
+# 在 SEA 里 readdir 返回字符串数组,scanRoot 的 child.isDirectory() 崩溃。
+# 已把 presets/ 抽到 D:\\semtest-lab\\stack\\dsh-home\\presets-shipped,改走真实目录。
+- id: agent-presets
+  config:
+    default: standard
+    includeShippedRoot: false
+    includeUserRoot: false
+    roots:
+      - path: 'D:\\semtest-lab\\stack\\dsh-home\\presets-shipped'
+        trust: system
+
+# 环境选择器 client 插件：conversation.input.dock 下拉直连 shim work_env
+# (包内有 dsh.client 声明,作为 loader entry 才会被 client-modules 组合)
+- insert:
+    - id: dsh-workenv
+      name: 'dsh-workenv'
+
+# 表白名单编辑器 client 插件：输入框+已登记表勾选,直连 shim table_scope
+- insert:
+    - id: dsh-tablescope
+      name: 'dsh-tablescope'
+
+# 二进制文件下载:client 注册"下载"文档预览(bytes-complete→Blob),host 挂 /__dl 路由
+- insert:
+    - id: dsh-file-download
+      name: 'dsh-file-download'
+
+
+# 新建工作区入口:web 版缺 directoryFlow 实现导致 menu.addWorkspace 隐藏
+- insert:
+    - id: dsh-workspace-create
+      name: "dsh-workspace-create"
+
+# 语义数据运行时的 MCP 工具桥（mcp-shim, http://localhost:8090/mcp）
+# shim-online 变体:包内不带 shim,url 走 SEM_MCP_URL 指向常驻服务
+- insert:
+    - id: mcp-semantic
+      name: '@deepseek-ai/dsh-mcp-client'
+      config:
+        serverName: 'semantic'
+        transport: streamable-http
+        url: !!js process.env.SEM_MCP_URL ?? 'http://localhost:8090/mcp'
+        toolCallTimeoutMs: 900000   # sqlgen/nl_sql/task/上传 含模型调用+大文件传输,默认 60s 不够
+
+# rc 预览版打包缺 @deepseek-ai/dsh-session-title-llm 依赖,先禁用会话标题 LLM 功能
+- id: session-title-llm
+  disabled: true
+
+# 镜像内 client-hmr 调用了 npm clientModuleHost 没有的 artifactBaseline()
+# (镜像 dev 版与 npm rc 的 API 漂移)。hmr 只是插件开发热重载,禁用
+- id: client-hmr
+  disabled: true
+
+# 默认模型：deepseek-official provider 读 DEEPSEEK_API_KEY/DEEPSEEK_BASE_URL,
+# base-url 已指向 opencode 网关,模型名换成网关实际有的(opencode 的免费模型随网关侧上下架,挂了就换)
+- id: agent-default-model
+  config:
+    provider: deepseek-official
+    model: "qwen3.6-35B-A3B"
+
+# llm-proxy 兼容层:dsh 固定打本地 :8091,代理由 env MODEL_BASE_URL 指真实网关。
+# 插件解析序 config.baseURL > $DEEPSEEK_BASE_URL > api.deepseek.com,显式配置最可靠。
+# apiKeyEnv 改读 MODEL_API_KEY,跳过 credentials 服务里网页存的旧 key 记录
+- id: llm-deepseek
+  config:
+    baseURL: 'http://127.0.0.1:8091/v1'
+    apiKeyEnv: MODEL_API_KEY
+    # 官方 bundle 同款补回:patch 整段替换语义会把这两个键冲掉
+    # 思考型模型推理间隙可能很长,schema 默认 300s 会掐流;官方设 48h 实质放开
+    defaultContextWindow: !!js Number(process.env.DSH_CONTEXT_WINDOW ?? 1000000)
+    streamIdleTimeoutMs: 172800000
+    retryPolicy:
+      mode: normal
+      maxRetries: 3
+      backoff:
+        initialDelayMs: 10000
+        maxDelayMs: 30000
+
+# dsh-compat-inject:老内核浏览器兼容 + 品牌替换(ZHCPAgent)
+# 订阅 webserver/index-inject 往 index.html <head> 最前注入
+# browser-compat.js(Iterator/AbortSignal.any/Object.hasOwn 等)+ 换名/换标脚本,
+# 先于所有 dsh bundle 执行;/favicon.svg 与 /manifest.webmanifest 走 exact 路由覆盖
+
+- insert:
+    - id: dsh-compat-inject
+      name: 'dsh-compat-inject'
+
+# shell 执行器超时:出厂 bash-sandbox 只给了 60s,sftp 传大文件必断。
+# 默认 10 分钟、上限 1 小时;模型单次调用可用工具参数 timeout_ms 再放大(不超 maxTimeoutMs)
+- id: bash-sandbox
+  config:
+    timeoutMs: 600000
+    maxTimeoutMs: 3600000
+- id: pwsh-sandbox
+  config:
+    timeoutMs: 600000
+    maxTimeoutMs: 3600000
+
+# 本地轻服务门面:/api/*(skills/tools/call)与 /files*(workspace 浏览下载)挂进本端口
+- insert:
+    - id: dsh-local-svc
+      name: 'dsh-local-svc'

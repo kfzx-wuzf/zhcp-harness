@@ -1,0 +1,43 @@
+# Your patch layer for this dsh profile, applied after every bundle layer:
+# a top-level YAML array of loader patch entries (id-targeted config
+# overrides, disables, and insert lists; `!!js` expressions allowed).
+
+# 语义数据运行时的 MCP 工具桥（mcp-shim, http://localhost:8090/mcp）
+# shim-online 变体:包内不带 shim,url 走 SEM_MCP_URL 指向常驻服务
+- insert:
+    - id: mcp-semantic
+      name: '@deepseek-ai/dsh-mcp-client'
+      config:
+        serverName: 'semantic'
+        transport: streamable-http
+        url: !!js process.env.SEM_MCP_URL ?? 'http://localhost:8090/mcp'
+        toolCallTimeoutMs: 900000   # sqlgen/nl_sql/task 含模型调用+重试
+
+# rc 预览版打包缺 @deepseek-ai/dsh-session-title-llm 依赖
+- id: session-title-llm
+  disabled: true
+
+# 默认模型：deepseek-official provider 读 DEEPSEEK_API_KEY/DEEPSEEK_BASE_URL,
+# base-url 指向 opencode 网关,模型名换网关实际有的 longcat
+- id: agent-default-model
+  config:
+    provider: deepseek-official
+    model: "qwen3.6-35B-A3B"
+
+# llm-proxy 兼容层:dsh 固定打本地 :8091,代理由 env MODEL_BASE_URL 指真实网关。
+# 插件解析序 config.baseURL > $DEEPSEEK_BASE_URL > api.deepseek.com,显式配置最可靠。
+# apiKeyEnv 改读 MODEL_API_KEY,跳过 credentials 服务里网页存的旧 key 记录
+- id: llm-deepseek
+  config:
+    baseURL: 'http://127.0.0.1:8091/v1'
+    apiKeyEnv: MODEL_API_KEY
+    # 官方 bundle 同款补回:patch 整段替换语义会把这两个键冲掉
+    # 思考型模型推理间隙可能很长,schema 默认 300s 会掐流;官方设 48h 实质放开
+    defaultContextWindow: !!js Number(process.env.DSH_CONTEXT_WINDOW ?? 1000000)
+    streamIdleTimeoutMs: 172800000
+    retryPolicy:
+      mode: normal
+      maxRetries: 3
+      backoff:
+        initialDelayMs: 10000
+        maxDelayMs: 30000

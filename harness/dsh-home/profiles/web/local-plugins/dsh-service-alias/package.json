@@ -1,0 +1,10 @@
+{
+  "name": "dsh-service-alias",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./webserver": "./webserver.js",
+    "./client-modules": "./client-modules.js"
+  }
+}

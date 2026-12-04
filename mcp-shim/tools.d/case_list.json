@@ -1,0 +1,12 @@
+{
+  "name": "case_list",
+  "description": "读取上游导出的测试案例 Excel(案例智能生成平台的交付件),返回案例清单:序号/案例名称/执行步骤摘要/预期结果摘要/案例等级/设计方法。执行某个案例前先用本工具看清单,再用 case_get 取该条完整内容。案例步骤里含具体测试数据(账号、金额、接口号),按步骤调度其他工具执行。",
+  "url": "http://127.0.0.1:8800/api/cases",
+  "method": "GET",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "file": { "type": "string", "description": "案例文件名或绝对路径;不传=默认案例文件" }
+    }
+  }
+}

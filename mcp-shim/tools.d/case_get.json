@@ -1,0 +1,14 @@
+{
+  "name": "case_get",
+  "description": "取测试案例 Excel 中指定序号案例的完整内容(执行步骤全文+测试数据+预期结果)。case_list 看到清单后,要执行哪条就用本工具取全文。",
+  "url": "http://127.0.0.1:8800/api/cases",
+  "method": "GET",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "seq": { "type": "integer", "description": "案例序号(case_list 返回的 seq)" },
+      "file": { "type": "string", "description": "案例文件名或绝对路径;不传=默认案例文件" }
+    },
+    "required": ["seq"]
+  }
+}

@@ -1,0 +1,39 @@
+# sql-tool 配置 —— 告诉 sql 数据库在哪、怎么连
+# 库别名: db.<别名>.* ; 驱动: jar 同目录 drivers/*.jar ; 扩展类型: driver.<类型>.*
+
+# ---- 内置类型:mysql / pg / sqlite,丢对应驱动 jar 进 drivers/ 即可 ----
+
+db.dev.type=mysql
+db.dev.host=127.0.0.1
+db.dev.port=3306
+db.dev.name=meta_db
+db.dev.user=test
+db.dev.password=1234
+# 或存 base64: db.dev.pwd=<base64>
+# 追加 JDBC 参数: db.dev.params=connectTimeout=5000&socketTimeout=30000
+# 或整串直连: db.dev.url=jdbc:mysql://127.0.0.1:3306/meta_db?useSSL=false
+
+db.localdb.type=sqlite
+db.localdb.name=/data/app.db        # sqlite:name 就是文件路径
+
+db.pg1.type=pg
+db.pg1.host=192.168.1.20
+db.pg1.port=5432
+db.pg1.name=appdb
+db.pg1.user=postgres
+db.pg1.password=
+
+# ---- 扩展类型(达梦/人大金仓/Oracle/SQLServer…):驱动 jar 丢 drivers/,这里注册 ----
+# driver.dm.class=dm.jdbc.driver.DmDriver
+# driver.dm.url=jdbc:dm://{host}:{port}/{name}?{params}
+# driver.dm.defport=5236
+# db.dm1.type=dm
+# db.dm1.host=...
+
+# driver.kingbase.class=com.kingbase8.Driver
+# driver.kingbase.url=jdbc:kingbase8://{host}:{port}/{name}?{params}
+# driver.kingbase.defport=54321
+
+# driver.oracle.class=oracle.jdbc.OracleDriver
+# driver.oracle.url=jdbc:oracle:thin:@{host}:{port}:{name}
+# driver.oracle.defport=1521

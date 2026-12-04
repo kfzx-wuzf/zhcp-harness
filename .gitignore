@@ -1,0 +1,14 @@
+node_modules/
+dist/
+logs/
+sessions/
+storages/
+runtime/
+jars/
+.env
+env.properties
+!env.properties.example
+.credentials.yaml
+.anonymous-user-id
+*.log
+.DS_Store

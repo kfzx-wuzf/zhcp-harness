@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<title>MCP Shim 工具测试台</title>
+<style>
+  * { box-sizing: border-box; }
+  body { font-family: "Segoe UI", Consolas, monospace; margin: 0; background: #1e1e1e; color: #ddd; }
+  header { background: #252526; padding: 10px 16px; border-bottom: 1px solid #3c3c3c; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+  header b { color: #4ec9b0; }
+  input, select, textarea { background: #3c3c3c; color: #ddd; border: 1px solid #555; border-radius: 3px; padding: 5px 8px; font-family: inherit; font-size: 13px; }
+  button { background: #0e639c; color: #fff; border: 0; border-radius: 3px; padding: 6px 14px; cursor: pointer; font-size: 13px; }
+  button:hover { background: #1177bb; }
+  button:disabled { background: #444; cursor: default; }
+  main { display: grid; grid-template-columns: 300px 1fr 1fr; gap: 1px; background: #3c3c3c; height: calc(100vh - 49px); }
+  section { background: #1e1e1e; padding: 12px; overflow: auto; }
+  h3 { margin: 0 0 10px; font-size: 13px; color: #569cd6; border-bottom: 1px solid #333; padding-bottom: 6px; }
+  .tool { padding: 6px 8px; margin: 2px 0; border-radius: 3px; cursor: pointer; font-size: 12px; }
+  .tool:hover { background: #2d2d30; }
+  .tool.sel { background: #094771; }
+  .tool .req { color: #ce9178; }
+  .tool .desc { color: #6a9955; font-size: 11px; margin-top: 2px; }
+  .field { margin: 6px 0; }
+  .field label { display: block; font-size: 12px; color: #9cdcfe; margin-bottom: 3px; }
+  .field label .r { color: #f44747; }
+  .field input, .field textarea { width: 100%; }
+  pre { background: #252526; border: 1px solid #333; border-radius: 3px; padding: 8px; font-size: 12px; white-space: pre-wrap; word-break: break-all; margin: 6px 0; max-height: 45%; overflow: auto; }
+  .ok { color: #4ec9b0; } .err { color: #f44747; } .dim { color: #888; }
+  .tag { font-size: 11px; padding: 1px 6px; border-radius: 8px; background: #333; }
+</style>
+</head>
+<body>
+<header>
+  <b>MCP Shim 测试台</b>
+  <span>endpoint <input id="ep" size="36"></span>
+  <button id="btnHealth">healthz</button>
+  <button id="btnList">拉工具列表</button>
+  <span id="status" class="dim"></span>
+</header>
+<main>
+  <section>
+    <h3>工具（点击选中）</h3>
+    <div id="toolList" class="dim">先点"拉工具列表"</div>
+  </section>
+  <section>
+    <h3>参数 <span id="toolName" class="tag"></span></h3>
+    <div id="schemaInfo"></div>
+    <div id="argForm"></div>
+    <div style="margin-top:8px">或直接编辑 args JSON：</div>
+    <textarea id="argsJson" rows="6" style="width:100%">{}</textarea>
+    <div style="margin-top:8px">
+      <button id="btnCall" disabled>调用工具</button>
+    </div>
+  </section>
+  <section>
+    <h3>请求 / 响应</h3>
+    <div class="dim">发出的 MCP JSON-RPC：</div><pre id="reqView">-</pre>
+    <div class="dim">原始响应：</div><pre id="respView">-</pre>
+    <div class="dim">解析结果：</div><pre id="resultView">-</pre>
+  </section>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const ep = $('ep');
+ep.value = location.origin + '/mcp';
+let tools = [], progressive = false, writeEnabled = false, rpcId = 0;
+
+function setStatus(t, cls) { $('status').textContent = t; $('status').className = cls || 'dim'; }
+function esc(s) { const d = document.createElement('div'); d.textContent = s; return d.innerHTML; }
+
+async function rpc(method, params) {
+  const body = { jsonrpc: '2.0', id: ++rpcId, method, params };
+  $('reqView').textContent = JSON.stringify(body, null, 2);
+  const res = await fetch(ep.value, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'Accept': 'application/json, text/event-stream' },
+    body: JSON.stringify(body),
+  });
+  const text = await res.text();
+  $('respView').textContent = text;
+  // SSE 或多条 data: 行 → 取最后一条 message 的 data
+  const dataLines = text.split('\n').filter(l => l.startsWith('data:')).map(l => l.slice(5).trim());
+  const payload = dataLines.length ? dataLines[dataLines.length - 1] : text;
+  return JSON.parse(payload);
+}
+
+$('btnHealth').onclick = async () => {
+  try {
+    const base = ep.value.replace(/\/mcp.*$/, '');
+    const r = await (await fetch(base + '/healthz')).json();
+    progressive = r.progressive; writeEnabled = r.writeEnabled;
+    setStatus(`ok · tools=${r.tools.length} · write=${r.writeEnabled} · progressive=${r.progressive}`, 'ok');
+  } catch (e) { setStatus('healthz 失败: ' + e.message, 'err'); }
+};
+
+async function loadTools() {
+  setStatus('拉取中…');
+  try {
+    if (progressive) {
+      const r = await rpc('tools/call', { name: 'semantic_tools_index', arguments: {} });
+      tools = parseContent(r).tools || [];
+    } else {
+      const r = await rpc('tools/list', {});
+      tools = r.result.tools.map(t => ({ name: t.name, description: t.description, required: t.inputSchema?.required || [], params: Object.keys(t.inputSchema?.properties || {}), _schema: t.inputSchema }));
+    }
+    renderTools();
+    setStatus(tools.length + ' 个工具', 'ok');
+  } catch (e) { setStatus('失败: ' + e.message, 'err'); $('resultView').textContent = e.stack; }
+}
+$('btnList').onclick = loadTools;
+
+function parseContent(r) {
+  const c = r.result?.content?.[0]?.text;
+  return c ? JSON.parse(c) : (r.result ?? r);
+}
+
+function renderTools() {
+  $('toolList').innerHTML = '';
+  tools.forEach(t => {
+    const d = document.createElement('div');
+    d.className = 'tool';
+    d.innerHTML = `<b>${esc(t.name)}</b> <span class="req">${esc((t.required||[]).join(', '))}</span><div class="desc">${esc((t.description||'').slice(0, 90))}</div>`;
+    d.onclick = () => selectTool(t, d);
+    $('toolList').appendChild(d);
+  });
+}
+
+async function selectTool(t, el) {
+  document.querySelectorAll('.tool').forEach(x => x.classList.remove('sel'));
+  el.classList.add('sel');
+  $('toolName').textContent = t.name;
+  $('btnCall').disabled = false;
+  let schema = t._schema;
+  if (!schema && progressive) {
+    try {
+      const r = await rpc('tools/call', { name: 'semantic_tool_schema', arguments: { name: t.name } });
+      schema = parseContent(r).inputSchema;
+    } catch (e) { /* schema 拿不到就只给 JSON 编辑 */ }
+  }
+  $('schemaInfo').innerHTML = schema ? '<pre>' + esc(JSON.stringify(schema, null, 2)) + '</pre>' : '<div class="dim">（无 schema，直接编 args JSON）</div>';
+  // 按 schema 生成表单 + 预填 args 骨架
+  const props = schema?.properties || {};
+  const req = new Set(schema?.required || []);
+  let form = '', skeleton = {};
+  for (const [k, v] of Object.entries(props)) {
+    const isObj = v.type === 'object' || v.type === 'array';
+    form += `<div class="field"><label>${esc(k)}${req.has(k) ? ' <span class="r">*</span>' : ''} <span class="dim">${esc(v.type||'')}</span></label>`;
+    form += isObj ? `<textarea data-arg="${esc(k)}" rows="2">${esc(v.default !== undefined ? JSON.stringify(v.default) : '{}')}</textarea>`
+                  : `<input data-arg="${esc(k)}" placeholder="${esc(v.description || '')}">`;
+    form += '</div>';
+    if (req.has(k)) skeleton[k] = v.type === 'object' ? {} : v.type === 'array' ? [] : '';
+  }
+  $('argForm').innerHTML = form;
+  $('argsJson').value = JSON.stringify(skeleton, null, 2);
+}
+
+$('argForm').oninput = () => {
+  const args = {};
+  document.querySelectorAll('[data-arg]').forEach(el => {
+    if (!el.value) return;
+    try { args[el.dataset.arg] = JSON.parse(el.value); } catch { args[el.dataset.arg] = el.value; }
+  });
+  $('argsJson').value = JSON.stringify(args, null, 2);
+};
+
+$('btnCall').onclick = async () => {
+  const name = $('toolName').textContent;
+  let args;
+  try { args = JSON.parse($('argsJson').value || '{}'); }
+  catch (e) { setStatus('args JSON 解析失败: ' + e.message, 'err'); return; }
+  setStatus('调用中…');
+  $('resultView').textContent = '';
+  try {
+    const params = progressive
+      ? { name: 'semantic_tool_call', arguments: { name, args } }
+      : { name, arguments: args };
+    const r = await rpc('tools/call', params);
+    const isErr = r.result?.isError || r.error;
+    $('resultView').textContent = JSON.stringify(r.result ?? r.error ?? r, null, 2);
+    $('resultView').className = isErr ? 'err' : 'ok';
+    setStatus(isErr ? '工具返回错误' : 'ok', isErr ? 'err' : 'ok');
+  } catch (e) { setStatus('调用失败: ' + e.message, 'err'); $('resultView').textContent = e.stack; }
+};
+
+$('btnHealth').click();
+</script>
+</body>
+</html>

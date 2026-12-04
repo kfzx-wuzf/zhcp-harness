@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<title>服务层调试台 — 8080/8081/8083/8085</title>
+<style>
+  * { box-sizing: border-box; }
+  body { font-family: "Segoe UI", Consolas, monospace; margin: 0; background: #1e1e1e; color: #ddd; }
+  header { background: #252526; padding: 10px 16px; border-bottom: 1px solid #3c3c3c; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  header b { color: #4ec9b0; }
+  input, select, textarea { background: #3c3c3c; color: #ddd; border: 1px solid #555; border-radius: 3px; padding: 5px 8px; font-family: inherit; font-size: 13px; }
+  button { background: #0e639c; color: #fff; border: 0; border-radius: 3px; padding: 6px 14px; cursor: pointer; font-size: 13px; }
+  button:hover { background: #1177bb; }
+  main { display: grid; grid-template-columns: 320px 1fr; gap: 1px; background: #3c3c3c; height: calc(100vh - 49px); }
+  section { background: #1e1e1e; padding: 12px; overflow: auto; }
+  h3 { margin: 0 0 10px; font-size: 13px; color: #569cd6; border-bottom: 1px solid #333; padding-bottom: 6px; }
+  .ep { padding: 6px 8px; margin: 2px 0; border-radius: 3px; cursor: pointer; font-size: 12px; }
+  .ep:hover { background: #2d2d30; }
+  .ep.sel { background: #094771; }
+  .m { display: inline-block; min-width: 40px; font-weight: bold; }
+  .m.GET { color: #4ec9b0; } .m.POST { color: #dcdcaa; }
+  .ep .p { color: #ce9178; } .ep .d { color: #6a9955; font-size: 11px; }
+  .row { margin: 6px 0; display: flex; gap: 8px; align-items: center; }
+  .row label { min-width: 60px; font-size: 12px; color: #9cdcfe; }
+  .grow { flex: 1; }
+  textarea { width: 100%; }
+  pre { background: #252526; border: 1px solid #333; border-radius: 3px; padding: 8px; font-size: 12px; white-space: pre-wrap; word-break: break-all; margin: 6px 0; max-height: 40%; overflow: auto; }
+  .ok { color: #4ec9b0; } .err { color: #f44747; } .dim { color: #888; }
+  .pill { font-size: 11px; padding: 1px 8px; border-radius: 8px; background: #333; margin-left: 6px; }
+</style>
+</head>
+<body>
+<header>
+  <b>服务层调试台</b>
+  <span class="dim">浏览器→shim /proxy→本机服务(无 CORS 限制)</span>
+  <span id="status" class="dim"></span>
+</header>
+<main>
+  <section>
+    <h3>端点目录（点击填充）</h3>
+    <div id="catalog"></div>
+  </section>
+  <section>
+    <h3>请求</h3>
+    <div class="row"><label>Method</label>
+      <select id="method"><option>GET</option><option selected>POST</option><option>PUT</option><option>DELETE</option></select>
+    </div>
+    <div class="row"><label>URL</label><input id="url" class="grow" value="http://localhost:8085/api/v1/test-agent/scripts/lookup?name="></div>
+    <div class="row"><label>Headers</label><input id="headers" class="grow" placeholder='{"X-Key":"v"}(可空)'></div>
+    <div class="row" style="align-items:flex-start"><label>Body</label></div>
+    <textarea id="body" rows="9">{}</textarea>
+    <div class="row"><button id="btnSend">发送</button><span id="ms" class="dim"></span></div>
+    <h3 style="margin-top:14px">响应</h3>
+    <div id="respStatus" class="dim">-</div>
+    <pre id="respBody">-</pre>
+  </section>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+
+// —— 端点目录：按服务分组，{svc, method, path, desc, body} ——
+const CATALOG = [
+  { g: '8085 test-agent(宿主)', items: [
+    { m:'GET',  p:'/api/v1/test-agent/scripts/lookup?name=<用例名>',        d:'按名查脚本 ref' },
+    { m:'POST', p:'/api/v1/test-agent/scripts/parse',                       d:'解析脚本→AST→登记', b:{"source":{"kind":"PLATFORM","scriptId":"FAKE-CASE-1"}} },
+    { m:'GET',  p:'/api/v1/test-agent/scripts/read?ref=<ref://script/x>',   d:'按 ref 读脚本内容' },
+    { m:'POST', p:'/api/v1/test-agent/scripts/write',                       d:'改格子→派生/回写', b:{"scriptRef":"ref://script/<id>","store":"PLATFORM","changes":[{"target":"DB_SETUP","blockId":"db1","coord":"C4","op":"SET","value":"ORD-NEW-001"}]} },
+    { m:'POST', p:'/api/v1/test-agent/script-runs',                         d:'提交脚本执行', b:{"scriptRef":"ref://script/<id>"} },
+    { m:'GET',  p:'/api/v1/test-agent/script-runs/<runId>/result?level=L1', d:'取执行证据' },
+    { m:'POST', p:'/api/v1/test-agent/script-runs/heal',                    d:'自愈闭环(真模型)', b:{"scriptRef":"ref://script/<id>","goal":"smoke"} },
+    { m:'POST', p:'/api/nl/sql/query',                                      d:'自然语言查数', b:{"question":"查订单总额","dryRun":false} },
+    { m:'POST', p:'/api/nl/api/execute',                                    d:'自然语言调接口(apigen管线)', b:{"instruction":"给 ORD-1 支付 300 元","apiName":"pay","datasourceKey":"semantic-app-bizsim_db","dryRun":true} },
+    { m:'POST', p:'/api/semantic/sqlgen/generate',                          d:'NL→SQL 生成', b:{"question":"查订单总额","datasourceKey":"default"} },
+    { m:'POST', p:'/api/v1/sql/query',                                      d:'★stub透传门面(开db-delegate)', b:{"sql":"SELECT 1","params":{}} },
+    { m:'POST', p:'/api/v1/sql/execute',                                    d:'★stub透传门面·哨兵测试', b:{"sql":"INSERT INTO t VALUES(:id)","params":{"id":"ORD-SMOKE-001"}} },
+  ]},
+  { g: '8080 semantic-meta', items: [
+    { m:'GET', p:'/api/semantic/table?datasourceKey=default&schemaName=bizsim_db&tableName=biz_order&format=json', d:'表语义元数据' },
+  ]},
+  { g: '8081 db-program(SQL 审计)', items: [
+    { m:'GET',  p:'/api/v1/schema/tables?schema=bizsim_db',     d:'表清单' },
+    { m:'GET',  p:'/api/v1/schema/columns?schema=bizsim_db&table=biz_order', d:'列定义' },
+    { m:'GET',  p:'/api/v1/schema/foreign-keys?schema=bizsim_db&table=biz_order', d:'外键' },
+    { m:'POST', p:'/api/v1/sql/query',    d:'只读查询', b:{"sql":"SELECT * FROM biz_order LIMIT 5","params":{}} },
+    { m:'POST', p:'/api/v1/sql/execute',  d:'单条写',   b:{"sql":"INSERT INTO t VALUES(:id)","params":{"id":"X"}} },
+    { m:'POST', p:'/api/v1/sql/batch',    d:'批量写(原子)', b:{"statements":[{"sql":"UPDATE a SET x=1","params":{}}]} },
+  ]},
+  { g: '8083 runtime(数据面)', items: [
+    { m:'POST', p:'/api/runtime/data/v2/compile/query',  d:'编译查询', b:{} },
+    { m:'POST', p:'/api/runtime/data/v2/query',          d:'执行查询', b:{} },
+    { m:'POST', p:'/api/v1/semantic/tasks',              d:'任务下发', b:{} },
+  ]},
+];
+
+const B = {
+  '8080': 'http://localhost:8080', '8081': 'http://localhost:8081',
+  '8083': 'http://localhost:8083', '8085': 'http://localhost:8085',
+};
+
+function esc(s){const d=document.createElement('div');d.textContent=s;return d.innerHTML;}
+
+const cat = $('catalog');
+for (const g of CATALOG) {
+  const h = document.createElement('div');
+  h.innerHTML = `<h3 style="margin-top:14px">${esc(g.g)}</h3>`;
+  cat.appendChild(h);
+  const port = g.g.match(/(\d{4})/)[1];
+  for (const it of g.items) {
+    const d = document.createElement('div');
+    d.className = 'ep';
+    d.innerHTML = `<span class="m ${it.m}">${it.m}</span><span class="p">${esc(it.p)}</span><div class="d">${esc(it.d||'')}</div>`;
+    d.onclick = () => {
+      document.querySelectorAll('.ep').forEach(x=>x.classList.remove('sel'));
+      d.classList.add('sel');
+      $('method').value = it.m;
+      $('url').value = B[port] + it.p;
+      $('body').value = it.b ? JSON.stringify(it.b, null, 2) : '';
+      $('respStatus').textContent = '-'; $('respBody').textContent = '-';
+    };
+    cat.appendChild(d);
+  }
+}
+
+$('btnSend').onclick = async () => {
+  let headers = {};
+  const hs = $('headers').value.trim();
+  if (hs) { try { headers = JSON.parse(hs); } catch(e){ setStatus('headers JSON 错','err'); return; } }
+  let bodyRaw = $('body').value;
+  setStatus('发送中…'); $('ms').textContent=''; $('respBody').textContent='';
+  try {
+    const r = await (await fetch('/proxy', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ method: $('method').value, url: $('url').value, headers, body: bodyRaw }),
+    })).json();
+    if (r.error) { setStatus('proxy 错误: '+r.error, 'err'); $('respBody').textContent = r.error; return; }
+    $('ms').textContent = r.ms + 'ms';
+    $('respStatus').innerHTML = `HTTP <b class="${r.status<400?'ok':'err'}">${r.status}</b>`;
+    try { $('respBody').textContent = JSON.stringify(JSON.parse(r.body), null, 2); }
+    catch { $('respBody').textContent = r.body; }
+    setStatus(r.status < 400 ? 'ok' : '失败', r.status < 400 ? 'ok' : 'err');
+  } catch (e) { setStatus('失败: '+e.message, 'err'); $('respBody').textContent = e.stack; }
+};
+function setStatus(t,c){$('status').textContent=t;$('status').className=c||'dim';}
+</script>
+</body>
+</html>

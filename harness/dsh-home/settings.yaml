@@ -1,0 +1,25 @@
+ui-onboarding:
+  welcomeNoticeVersion: 2026-08-13.1
+agent-presets:
+  default: tester
+
+# shell 执行器(bash/pwsh)命令预算:默认 10 分钟、单次上限 1 小时
+# 大文件 sftp put/get、长迁移脚本不会被 120s 默认超时砍掉;
+# 模型单次调用仍可经 timeout_ms 参数延长(上限 maxTimeoutMs)
+shell:
+  timeoutMs: 600000
+  maxTimeoutMs: 3600000
+llm-pi-ai:
+  providers:
+    chatgpt:
+      displayName: chatgpt
+      apiKeyEnv: CHATGPT_API_KEY
+      api: openai-completions
+      baseURL: https://api.openai.com/v1
+      models:
+        - id: gpt-6.2-sol
+          name: gpt-6.2-sol
+agent-default-model:
+  provider: deepseek-official
+  model: mimo-v2.6-flash
+  reasoningEffort: high

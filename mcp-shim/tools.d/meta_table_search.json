@@ -1,0 +1,18 @@
+{
+  "name": "meta_table_search",
+  "description": "按中文/业务词搜表（大库首选：倒排索引打分，比 meta_table_lookup 的 LIKE 强——几万张表场景下先这里拿 top-K 候选表，再 schema_columns 定字段）。返回 [{tableName,appName,tableTitle,score,matchedTokens}] + 实际命中词元；索引为空时提示先调 POST /api/v1/table-index/rebuild。后端 8085 POST /api/v1/table-index/search。",
+  "service": "agent",
+  "method": "POST",
+  "path": "/api/v1/table-index/search",
+  "inputSchema": {
+    "type": "object",
+    "description": "参数",
+    "properties": {
+      "query":   {"type": "string", "description": "业务词（必填），如 订单金额/扣费/放款申请——多个词用空格分开"},
+      "topK":    {"type": "string", "description": "返回条数（缺省 20）"},
+      "appName": {"type": "string", "description": "域过滤（可选，如 F-NCAS）"},
+      "minHits": {"type": "string", "description": "最少命中词元数（可选；多词查询缺省 2 降噪）"}
+    },
+    "required": ["query"]
+  }
+}

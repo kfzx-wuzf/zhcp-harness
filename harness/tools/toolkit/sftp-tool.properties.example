@@ -1,0 +1,12 @@
+# sftp-tool 配置文件 —— 告诉 sftp 用户密码在哪就放这
+# 用法 A: 全局默认(对任意主机生效)
+# sftp.user=root
+# sftp.port=22
+# sftp.password=yourpassword
+# sftp.key=/root/.ssh/id_rsa
+
+# 用法 B: 按主机(推荐,密码 base64 存;与 Windows GUI 共用同一份)
+# host.192.168.1.10.user=root
+# host.192.168.1.10.port=22
+# host.192.168.1.10.pwd=<密码的 base64>
+# 之后直接: sftp 192.168.1.10 put app.tar.gz /tmp
